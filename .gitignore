@@ -1,0 +1,39 @@
+# Release artifacts
+dist/
+build/
+build-*/
+cpp-research/
+
+# Worker binary is built, not committed (≈57 MB)
+muscriptor_worker.exe
+
+# Models and analyzer environments
+*.gguf
+*.gguf.part
+*.gguf.download
+*.gguf.done
+*.gguf.error
+MuScriptorTools/
+MuScriptorJobs/
+
+# Runtime files
+MuScriptor.log
+MuScriptor.ui.ini
+MuScriptor.install.json
+_MuScriptor-backup-*/
+_MuScriptor-removed-*/
+
+# Python
+__pycache__/
+*.pyc
+
+# Node (used only for the optional luaparse check)
+node_modules/
+package-lock.json
+
+# OS/editor
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp

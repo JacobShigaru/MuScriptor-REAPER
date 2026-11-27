@@ -1,0 +1,49 @@
+MuScriptor for REAPER
+=====================
+
+The source code in this repository (MuScriptor.lua, installer scripts,
+muscriptor_worker wrapper, tools and documentation) is licensed under the MIT
+License. See LICENSE.
+
+Third-party components and services
+-----------------------------------
+
+- muscriptor.cpp and the muscriptor worker library
+  https://github.com/DamRsn/muscriptor.cpp
+  MIT License, Copyright (c) 2026 Damien Ronssin.
+  The worker is built against a pinned upstream commit; upstream sources are
+  not vendored in this repository.
+
+- muscriptor-gguf models
+  https://huggingface.co/DamRsn/muscriptor-gguf
+  Model weights are downloaded by the user at runtime and are distributed by
+  their author under the terms of that model card. They are not part of this
+  repository or the setup ZIP.
+
+- ggml
+  https://github.com/ggml-org/ggml
+  MIT License, Copyright (c) 2023-2026 ggml contributors.
+  Pulled by upstream CMake FetchContent at build time.
+
+- ReaImGui
+  https://github.com/cfillion/reaimgui
+  LGPL-3.0. Not bundled; the user installs it through ReaPack.
+
+- Basic Pitch
+  https://github.com/spotify/basic-pitch
+  Apache-2.0. Installed optionally by the user from PyPI into a local venv.
+
+- Transkun 2.0.1
+  https://github.com/Yujia-Yan/TransKun
+  Installed optionally by the user from PyPI; see the upstream repository for
+  its license terms.
+
+- ffmpeg
+  https://ffmpeg.org/
+  Not bundled. The user installs it separately; ffmpeg is LGPL/GPL depending
+  on the build.
+
+- REAPER and ReaScript
+  https://www.reaper.fm/
+  REAPER is commercial software by Cockos Incorporated. This project is not
+  affiliated with or endorsed by Cockos.

@@ -1,0 +1,114 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build, for example v1.0.0'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+          fetch-depth: 0
+
+      - name: Resolve version
+        shell: pwsh
+        run: |
+          $tag = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ github.event.inputs.tag }}' } else { '${{ github.ref_name }}' }
+          if (-not $tag) { throw 'No tag to build.' }
+          $version = $tag -replace '^v', ''
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Unexpected version tag: $tag" }
+          "VERSION=$version" >> $env:GITHUB_ENV
+          "TAG=$tag" >> $env:GITHUB_ENV
+          Write-Host "Building MuScriptor $version ($tag)"
+
+      - name: Checkout pinned upstream
+        shell: pwsh
+        run: |
+          git clone --filter=blob:none https://github.com/DamRsn/muscriptor.cpp cpp-research/muscriptor.cpp
+          git -C cpp-research/muscriptor.cpp checkout 8589219cc3b584bce970f95aec2ec4a04e53b280
+          if ($LASTEXITCODE -ne 0) { throw 'Upstream checkout failed.' }
+
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build worker
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Configure-And-Build {
+            param([bool]$Vulkan)
+            if (Test-Path build) { Remove-Item build -Recurse -Force }
+            $configure = @(
+              '-S', 'worker', '-B', 'build', '-G', 'Ninja',
+              '-DCMAKE_BUILD_TYPE=Release',
+              '-DMUSCRIPTOR_NATIVE=OFF',
+              '-DMUSCRIPTOR_CPU_VARIANTS=ON',
+              ('-DMUSCRIPTOR_VULKAN=' + ($(if ($Vulkan) { 'ON' } else { 'OFF' })))
+            )
+            Write-Host "cmake $($configure -join ' ')"
+            & cmake @configure
+            if ($LASTEXITCODE -ne 0) { return $false }
+            & cmake --build build --parallel
+            if ($LASTEXITCODE -ne 0) { return $false }
+            return (Test-Path 'build/muscriptor_worker.exe')
+          }
+
+          $vulkan = Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue |
+            Sort-Object Name -Descending | Select-Object -First 1
+          $built = $false
+          if ($vulkan) {
+            $env:VULKAN_SDK = $vulkan.FullName
+            Write-Host "Vulkan SDK: $($env:VULKAN_SDK)"
+            $built = Configure-And-Build -Vulkan $true
+            if (-not $built) { Write-Warning 'Vulkan build failed; falling back to CPU.' }
+          }
+          if (-not $built) {
+            Remove-Item Env:VULKAN_SDK -ErrorAction SilentlyContinue
+            $built = Configure-And-Build -Vulkan $false
+          }
+          if (-not $built) { throw 'Worker build failed.' }
+          Get-Item build/muscriptor_worker.exe | Format-List Name,Length,LastWriteTime
+
+      - name: Build setup ZIP
+        shell: pwsh
+        run: |
+          ./tools/make-release.ps1 -Version $env:VERSION -WorkerExe build/muscriptor_worker.exe
+
+      - name: Validate ReaPack package
+        shell: pwsh
+        run: ./tools/test-reapack.ps1 -WorkerExe build/muscriptor_worker.exe
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: MuScriptor-${{ env.VERSION }}-setup
+          path: |
+            dist/MuScriptor-${{ env.VERSION }}-setup.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: MuScriptor ${{ env.VERSION }}
+          generate_release_notes: true
+          files: |
+            dist/MuScriptor-${{ env.VERSION }}-setup.zip
+            dist/muscriptor_worker.exe
+            dist/SHA256SUMS.txt
