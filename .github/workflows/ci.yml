@@ -32,3 +32,7 @@ jobs:
       - name: Repository checks
         shell: pwsh
         run: ./tools/check.ps1
+
+      - name: Repository checks (Windows PowerShell 5.1)
+        shell: powershell
+        run: ./tools/check.ps1

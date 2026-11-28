@@ -29,50 +29,24 @@ Models and analyzer environments download on demand into the package folder (Scr
         <link rel="website" href="https://github.com/JacobShigaru/MuScriptor-REAPER">GitHub</link>
         <link rel="screenshot">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/main/logo_muscriptor_final.png</link>
       </metadata>
-      <version name="1.0.0" author="JacobShigaru" time="2026-11-27T19:48:16Z">
-        <changelog><![CDATA[Первый публичный релиз.
+      <version name="1.0.1" author="JacobShigaru" time="2026-11-28T14:59:56Z">
+        <changelog><![CDATA[Исправления сборки и публикации; сама программа не изменилась.
 
-Возможности:
+Исправления:
 
-- Распознавание аудио в MIDI моделью MuScriptor через C++ worker на ggml
-  (Vulkan или CPU) с моделями GGUF v1 Small / Medium / Large.
-- Импорт результата отдельными дорожками: одна дорожка на инструмент, имя
-  инструмента, program change, позиция и длина выделения, барабаны последними,
-  один шаг Undo, исходное аудио не изменяется.
-- 35 групп инструментов с сворачиваемыми категориями, регулируемой высотой
-  списка и автоопределением при пустом выборе.
-- Загрузка моделей из окна «Настройки» с докачкой `.part`, проверкой размера и
-  поддержкой своих GGUF-файлов.
-- Соло-анализ: Basic Pitch (velocity), Transkun V2 (velocity, педаль CC64/CC67,
-  микротайминг клавишных), velocity ударных из динамики аудио / Basic Pitch /
-  без изменений.
-- Настройки: тема «Светлое/Тёмное», цвет кнопок из палитры и пипетки, преролл
-  200 мс, фильтр тишины с порогом, сдвиг баса на октаву, чанки, обновление
-  списков моделей/устройств.
-- Окно «Лог» с копированием всего содержимого в буфер обмена.
-- Установщик: автоопределение ресурсной папки REAPER, проверка SHA-256,
-  резервные копии, проверка ReaImGui/ffmpeg/uv, `MuScriptor.install.json`.
-- Отдельный `Uninstall-MuScriptor.cmd` с сохранением моделей и данных по
-  умолчанию и `-PurgeData` для полной очистки.
-- ReaPack-репозиторий: `index.xml` в корне проекта, установка и обновление
-  пакета MuScriptor через Extensions → ReaPack; worker скачивается
-  ассетом релиза, модели — из окна «Настройки».
-- GitHub Actions: проверки (Lua/Python/PowerShell + smoke-тест установщика +
-  валидация ReaPack-индекса) и release-workflow, собирающий worker,
-  setup-архив и ассет `muscriptor_worker.exe` по тегу `v*`.
-
-Известные ограничения:
-
-- Только Windows x64.
-- В GUI нет паузы/продолжения, предпросмотра и повторной обработки без
-  распознавания; есть только отмена.
-- Соло-анализ работает только для одного инструмента (не для микса).
-- GPU-режим зависит от наличия Vulkan в сборке worker.]]></changelog>
-        <source platform="win64" file="MuScriptor.lua" main="main">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.0/MuScriptor.lua</source>
-        <source platform="win64" file="muscriptor_worker.exe">https://github.com/JacobShigaru/MuScriptor-REAPER/releases/download/v1.0.0/muscriptor_worker.exe</source>
-        <source platform="win64" file="muscriptor_bp.py">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.0/muscriptor_bp.py</source>
-        <source platform="win64" file="muscriptor_transkun.py">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.0/muscriptor_transkun.py</source>
-        <source platform="win64" file="logo_muscriptor_final.png">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.0/logo_muscriptor_final.png</source>
+- Установщик считает SHA-256 через .NET и больше не зависит от `Get-FileHash`:
+  на GitHub Actions в Windows PowerShell эта команда недоступна, из-за чего
+  smoke-тест установщика падал.
+- Релизная сборка worker: `clang-cl` с вариантами CPU (`MUSCRIPTOR_CPU_VARIANTS=ON`),
+  при его отсутствии — MSVC без вариантов; Vulkan SDK ставится в CI, а без него
+  worker собирается CPU-only. Ошибки CMake больше не маскируются и не приводят
+  к `Get-Item` в конце шага.
+- CI дополнительно прогоняет проверки под Windows PowerShell 5.1.]]></changelog>
+        <source platform="win64" file="MuScriptor.lua" main="main">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.1/MuScriptor.lua</source>
+        <source platform="win64" file="muscriptor_worker.exe">https://github.com/JacobShigaru/MuScriptor-REAPER/releases/download/v1.0.1/muscriptor_worker.exe</source>
+        <source platform="win64" file="muscriptor_bp.py">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.1/muscriptor_bp.py</source>
+        <source platform="win64" file="muscriptor_transkun.py">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.1/muscriptor_transkun.py</source>
+        <source platform="win64" file="logo_muscriptor_final.png">https://raw.githubusercontent.com/JacobShigaru/MuScriptor-REAPER/v1.0.1/logo_muscriptor_final.png</source>
       </version>
     </reapack>
   </category>

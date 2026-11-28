@@ -41,6 +41,23 @@ jobs:
           git -C cpp-research/muscriptor.cpp checkout 8589219cc3b584bce970f95aec2ec4a04e53b280
           if ($LASTEXITCODE -ne 0) { throw 'Upstream checkout failed.' }
 
+      - name: Install Vulkan SDK (best effort)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $ok = $false
+          try {
+            choco install vulkan-sdk -y --no-progress --ignore-checksums
+            $ok = ($LASTEXITCODE -eq 0)
+          }
+          catch {
+            Write-Warning $_
+          }
+          if (-not $ok -or -not (Test-Path 'C:\VulkanSDK')) {
+            Write-Warning 'Vulkan SDK is not available; the worker will be built CPU-only.'
+          }
+          exit 0
+
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -50,38 +67,86 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          function Configure-And-Build {
-            param([bool]$Vulkan)
-            if (Test-Path build) { Remove-Item build -Recurse -Force }
-            $configure = @(
-              '-S', 'worker', '-B', 'build', '-G', 'Ninja',
-              '-DCMAKE_BUILD_TYPE=Release',
-              '-DMUSCRIPTOR_NATIVE=OFF',
-              '-DMUSCRIPTOR_CPU_VARIANTS=ON',
-              ('-DMUSCRIPTOR_VULKAN=' + ($(if ($Vulkan) { 'ON' } else { 'OFF' })))
+
+          function Invoke-WorkerBuild {
+            param(
+              [Parameter(Mandatory = $true)][string]$Label,
+              [Parameter(Mandatory = $true)][string[]]$ConfigureArgs
             )
-            Write-Host "cmake $($configure -join ' ')"
-            & cmake @configure
-            if ($LASTEXITCODE -ne 0) { return $false }
-            & cmake --build build --parallel
-            if ($LASTEXITCODE -ne 0) { return $false }
-            return (Test-Path 'build/muscriptor_worker.exe')
+            Write-Host ''
+            Write-Host "==> $Label" -ForegroundColor Cyan
+            if (Test-Path build) { Remove-Item build -Recurse -Force }
+            & cmake -S worker -B build -G Ninja -DCMAKE_BUILD_TYPE=Release @ConfigureArgs 2>&1 |
+              ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "$Label: CMake configure failed."; return $false }
+            & cmake --build build --parallel 2>&1 | ForEach-Object { Write-Host $_ }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "$Label: build failed."; return $false }
+            if (-not (Test-Path 'build/muscriptor_worker.exe')) {
+              Write-Warning "$Label: build/muscriptor_worker.exe is missing."
+              return $false
+            }
+            return $true
           }
 
-          $vulkan = Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue |
-            Sort-Object Name -Descending | Select-Object -First 1
+          $vulkanSdk = $null
+          if ($env:VULKAN_SDK -and (Test-Path $env:VULKAN_SDK)) {
+            $vulkanSdk = $env:VULKAN_SDK
+          }
+          if (-not $vulkanSdk) {
+            $dir = Get-ChildItem 'C:\VulkanSDK' -Directory -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending | Select-Object -First 1
+            if ($dir) { $vulkanSdk = $dir.FullName }
+          }
+          if ($vulkanSdk) {
+            $env:VULKAN_SDK = $vulkanSdk
+            $env:Path = "$vulkanSdk\Bin;$env:Path"
+            Write-Host "Vulkan SDK: $vulkanSdk"
+          }
+          else {
+            Write-Warning 'Vulkan SDK is missing; the worker will be built CPU-only.'
+          }
+          $vulkan = if ($vulkanSdk) { 'ON' } else { 'OFF' }
+          $common = @('-DMUSCRIPTOR_NATIVE=OFF', "-DMUSCRIPTOR_VULKAN=$vulkan")
+
           $built = $false
-          if ($vulkan) {
-            $env:VULKAN_SDK = $vulkan.FullName
-            Write-Host "Vulkan SDK: $($env:VULKAN_SDK)"
-            $built = Configure-And-Build -Vulkan $true
-            if (-not $built) { Write-Warning 'Vulkan build failed; falling back to CPU.' }
+          $clang = Get-Command clang-cl -ErrorAction SilentlyContinue
+          if (-not $clang -and (Test-Path 'C:\Program Files\LLVM\bin\clang-cl.exe')) {
+            $clang = Get-Item 'C:\Program Files\LLVM\bin\clang-cl.exe'
           }
+          if ($clang) {
+            $clangPath = if ($clang.Source) { $clang.Source } else { $clang.FullName }
+            Write-Host "clang-cl: $clangPath"
+            & $clangPath --version 2>&1 | ForEach-Object { Write-Host $_ }
+            $built = Invoke-WorkerBuild -Label 'clang-cl with CPU variants' -ConfigureArgs (@(
+              $common
+              '-DMUSCRIPTOR_CPU_VARIANTS=ON'
+              '-DCMAKE_C_COMPILER=clang-cl'
+              '-DCMAKE_CXX_COMPILER=clang-cl'
+            ))
+            if (-not $built) { Write-Warning 'clang-cl build failed; falling back to MSVC.' }
+          }
+          else {
+            Write-Warning 'clang-cl is missing; CPU variants are disabled.'
+          }
+
           if (-not $built) {
-            Remove-Item Env:VULKAN_SDK -ErrorAction SilentlyContinue
-            $built = Configure-And-Build -Vulkan $false
+            $built = Invoke-WorkerBuild -Label 'MSVC without CPU variants' -ConfigureArgs (@(
+              $common
+              '-DMUSCRIPTOR_CPU_VARIANTS=OFF'
+            ))
           }
-          if (-not $built) { throw 'Worker build failed.' }
+
+          if (-not $built -and $vulkan -eq 'ON') {
+            Remove-Item Env:VULKAN_SDK -ErrorAction SilentlyContinue
+            Write-Warning 'Falling back to a CPU-only worker without Vulkan.'
+            $built = Invoke-WorkerBuild -Label 'CPU-only fallback' -ConfigureArgs @(
+              '-DMUSCRIPTOR_NATIVE=OFF'
+              '-DMUSCRIPTOR_VULKAN=OFF'
+              '-DMUSCRIPTOR_CPU_VARIANTS=OFF'
+            )
+          }
+
+          if (-not $built) { throw 'Worker build failed with every configuration.' }
           Get-Item build/muscriptor_worker.exe | Format-List Name,Length,LastWriteTime
 
       - name: Build setup ZIP

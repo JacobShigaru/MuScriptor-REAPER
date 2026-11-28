@@ -36,12 +36,28 @@ git -C cpp-research/muscriptor.cpp checkout 8589219cc3b584bce970f95aec2ec4a04e53
 
 ```powershell
 cmake -S worker -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DMUSCRIPTOR_VULKAN=OFF -DMUSCRIPTOR_NATIVE=OFF -DMUSCRIPTOR_CPU_VARIANTS=ON
+  -DMUSCRIPTOR_VULKAN=OFF -DMUSCRIPTOR_NATIVE=OFF -DMUSCRIPTOR_CPU_VARIANTS=OFF
 cmake --build build --parallel
 ```
 
-`-DMUSCRIPTOR_NATIVE=OFF` и `-DMUSCRIPTOR_CPU_VARIANTS=ON` дают бинарник,
-который не падает на чужих CPU без AVX2: ggml выбирает вариант на старте.
+`-DMUSCRIPTOR_NATIVE=OFF` даёт бинарник, который не падает на чужих CPU без AVX2.
+
+Если нужны варианты CPU (ggml выбирает набор инструкций на старте, быстрее на
+современных процессорах), включите `-DMUSCRIPTOR_CPU_VARIANTS=ON` — но тогда
+компилятором должен быть `clang-cl` с LLVM-утилитами:
+
+```powershell
+winget install LLVM.LLVM
+cmake -S worker -B build -G Ninja -DCMAKE_BUILD_TYPE=Release `
+  -DMUSCRIPTOR_VULKAN=OFF -DMUSCRIPTOR_NATIVE=OFF -DMUSCRIPTOR_CPU_VARIANTS=ON `
+  -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+cmake --build build --parallel
+```
+
+С `cl.exe` CMake останавливается с сообщением `MUSCRIPTOR_CPU_VARIANTS needs
+clang-cl on Windows`: MSVC не умеет `-march=x86-64-v2/v3`. Убедитесь, что
+`llvm-objcopy`, `llvm-nm`, `llvm-objdump` и `llvm-ar` есть в `PATH` (или рядом с
+`clang-cl`).
 
 Результат: `build\muscriptor_worker.exe`.
 
@@ -50,9 +66,12 @@ cmake --build build --parallel
 ```powershell
 $env:VULKAN_SDK = 'C:\VulkanSDK\1.3.x.x'
 cmake -S worker -B build-vulkan -G Ninja -DCMAKE_BUILD_TYPE=Release `
-  -DMUSCRIPTOR_VULKAN=ON -DMUSCRIPTOR_NATIVE=OFF -DMUSCRIPTOR_CPU_VARIANTS=ON
+  -DMUSCRIPTOR_VULKAN=ON -DMUSCRIPTOR_NATIVE=OFF -DMUSCRIPTOR_CPU_VARIANTS=ON `
+  -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
 cmake --build build-vulkan --parallel
 ```
+
+Без `clang-cl` те же команды работают с `-DMUSCRIPTOR_CPU_VARIANTS=OFF`.
 
 Проверка:
 
@@ -85,10 +104,14 @@ MuScriptor или с `DamRsn/muscriptor-gguf`.
 тега `v*`:
 
 1. клонирует upstream на пин;
-2. конфигурирует CMake (Vulkan, если в образе есть Vulkan SDK; иначе CPU);
-3. собирает `muscriptor_worker.exe`;
+2. best-effort ставит Vulkan SDK (`choco install vulkan-sdk`); без него worker
+   собирается CPU-only;
+3. собирает `clang-cl` с вариантами CPU, при неудаче — MSVC без вариантов, в
+   крайнем случае — без Vulkan;
 4. запускает `tools/make-release.ps1`;
-5. прикладывает `MuScriptor-<версия>-setup.zip` и `SHA256SUMS.txt` к релизу.
+5. проверяет ReaPack-пакет через `tools/test-reapack.ps1`;
+6. прикладывает `MuScriptor-<версия>-setup.zip`, `muscriptor_worker.exe` и
+   `SHA256SUMS.txt` к релизу.
 
 Локально тот же ZIP собирается командой:
 
