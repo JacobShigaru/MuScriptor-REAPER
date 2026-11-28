@@ -78,11 +78,11 @@ jobs:
             if (Test-Path build) { Remove-Item build -Recurse -Force }
             & cmake -S worker -B build -G Ninja -DCMAKE_BUILD_TYPE=Release @ConfigureArgs 2>&1 |
               ForEach-Object { Write-Host $_ }
-            if ($LASTEXITCODE -ne 0) { Write-Warning "$Label: CMake configure failed."; return $false }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "${Label}: CMake configure failed."; return $false }
             & cmake --build build --parallel 2>&1 | ForEach-Object { Write-Host $_ }
-            if ($LASTEXITCODE -ne 0) { Write-Warning "$Label: build failed."; return $false }
+            if ($LASTEXITCODE -ne 0) { Write-Warning "${Label}: build failed."; return $false }
             if (-not (Test-Path 'build/muscriptor_worker.exe')) {
-              Write-Warning "$Label: build/muscriptor_worker.exe is missing."
+              Write-Warning "${Label}: build/muscriptor_worker.exe is missing."
               return $false
             }
             return $true

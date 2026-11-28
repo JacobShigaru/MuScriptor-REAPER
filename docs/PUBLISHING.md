@@ -55,7 +55,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish.ps1 -Push
 
 1. Клонирует upstream `muscriptor.cpp` на пин
    `8589219cc3b584bce970f95aec2ec4a04e53b280`.
-2. Собирает `muscriptor_worker.exe` (Vulkan, если в образе есть SDK; иначе CPU).
+2. Ставит Vulkan SDK (best-effort, `choco install vulkan-sdk`) и собирает
+   `muscriptor_worker.exe`: `clang-cl` с вариантами CPU, при неудаче — MSVC без
+   вариантов, в крайнем случае — CPU-only без Vulkan.
 3. Собирает setup-архив `tools\make-release.ps1`.
 4. Проверяет ReaPack-пакет `tools\test-reapack.ps1` (URL, версия, layout, хеш
    worker).
@@ -64,8 +66,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\publish.ps1 -Push
    - `muscriptor_worker.exe` (ассет для ReaPack-пакета, ~57 МБ)
    - `SHA256SUMS.txt`
 
-Проверьте вкладку **Actions**, что сборка зелёная. Если Vulkan-сборка не
-удалась, workflow откатится на CPU-сборку — это нормально, GPU-пользователи
+Проверьте вкладку **Actions**, что сборка зелёная. Если Vulkan SDK поставить не
+удалось, workflow соберёт CPU-only worker — это нормально, GPU-пользователи
 могут собрать сами (`docs/BUILD_WORKER.md`).
 
 После релиза URL
